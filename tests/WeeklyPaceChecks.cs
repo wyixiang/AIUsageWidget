@@ -12,7 +12,12 @@ internal static class WeeklyPaceChecks
         WeeklyPace Pace(DateTimeOffset now, double remaining = 50) => WeeklyPace.Evaluate(Window(At(23), remaining), now, zone)!;
         Check(Near(Pace(At(16)).ExpectedUsedPercent, 0) && Near(Pace(At(16)).TotalWorkdays, 5), "weekly cycle starts with all five workdays available");
         Check(Near(Pace(At(18)).ExpectedUsedPercent, 40) && Near(Pace(At(18)).RemainingWorkdays, 3), "Wednesday budget reflects the remaining three workdays");
-        Check(Near(Pace(At(18, 12)).ExpectedUsedPercent, 50), "partial workdays advance the budget smoothly");
+        Check(Near(Pace(At(18, 9)).ExpectedUsedPercent, 40) && Near(Pace(At(18, 10)).ExpectedUsedPercent, 40),
+            "workday pacing stays flat until 10:00");
+        Check(Near(Pace(At(18, 12)).ExpectedUsedPercent, 45) && Near(Pace(At(18, 14)).RemainingWorkdays, 2.5),
+            "the workday budget advances evenly over eight hours");
+        Check(Near(Pace(At(18, 18)).ExpectedUsedPercent, 60) && Near(Pace(At(18, 23)).ExpectedUsedPercent, 60)
+            && Near(Pace(At(19, 10)).ExpectedUsedPercent, 60), "pacing pauses from 18:00 until the next shift");
         Check(Near(Pace(At(21)).ExpectedUsedPercent, 100) && Near(Pace(At(22, 12)).ExpectedUsedPercent, 100), "weekend hours do not advance the workday budget");
         Check(Pace(At(18), 50).IsAhead && Near(Pace(At(18), 50).Difference, 10), "actual consumption ahead of the weekday budget is flagged in percentage points");
         Check(!Pace(At(18), 70).IsAhead && Near(Pace(At(18), 70).Difference, -10), "remaining quota above the marker is within budget");
@@ -25,7 +30,9 @@ internal static class WeeklyPaceChecks
               WeeklyPace.Evaluate(new("周", 50, 253402300800, 10080), At(18), zone) is null, "missing or invalid reset time has no marker");
         var midweekReset = At(19, 12);
         var halfCycle = WeeklyPace.Evaluate(Window(midweekReset), At(17), zone)!;
-        Check(Near(halfCycle.TotalWorkdays, 5) && Near(halfCycle.ExpectedUsedPercent, 50), "each provider uses its own non-midnight reset rather than a calendar-week boundary");
+        Check(Near(halfCycle.TotalWorkdays, 5) && Near(halfCycle.ExpectedUsedPercent, 55)
+            && Near(WeeklyPace.Evaluate(Window(midweekReset), At(19, 11), zone)!.RemainingWorkdays, 0.125),
+            "a noon reset counts only the overlapping hours of the first and final shifts");
         Check(Near(WeeklyPace.Evaluate(Window(At(23)), At(18).ToUniversalTime(), zone)!.ExpectedUsedPercent, 40), "UTC reset timestamps are evaluated in the chosen local calendar");
         Check(WeeklyPace.Evaluate(Window(At(23), double.NaN), At(18), zone) is null, "invalid actual consumption cannot create a false warning");
         Check(Near(WeeklyPace.Evaluate(Window(At(21)), At(15, 12), zone)!.ExpectedUsedPercent, 0), "a weekend reset keeps the new cycle budget untouched until Monday");
@@ -64,9 +71,11 @@ internal static class WeeklyPaceChecks
         Check(allOff.TotalWorkdays == 0 && allOff.ExpectedUsedPercent == 0 && allOff.Description.Contains("全休"), "entire holiday cycle has zero planned spend and a finite remaining marker");
         var holiday = Period(At(10, 12), At(10, 7, 12));
         var makeup = Period(At(10, 12), At(10, 10, 12));
-        Check(holiday.TotalWorkdays == 3 && holiday.ExpectedUsedPercent == 0 && Near(makeup.ExpectedUsedPercent, 250d / 3), "weekly budget pauses on holidays and advances through a partial make-up Saturday");
+        Check(holiday.TotalWorkdays == 3 && holiday.ExpectedUsedPercent == 0
+            && Near(Period(At(10, 12), At(10, 10, 9)).ExpectedUsedPercent, 200d / 3)
+            && Near(makeup.ExpectedUsedPercent, 75), "holidays pause pacing and a make-up Saturday uses the 10:00 to 18:00 shift");
         var next = Period(At(1, 4, year: 2027), At(1, 1, 12, 2027));
-        Check(next.TotalWorkdays == 5 && Near(next.ExpectedUsedPercent, 90) && next.CalendarNote.Contains("2027") && !next.CalendarNote.Contains("2026"),
+        Check(next.TotalWorkdays == 5 && Near(next.ExpectedUsedPercent, 85) && next.CalendarNote.Contains("2027") && !next.CalendarNote.Contains("2026"),
             "cross-year cycle estimates only the unpublished year and counts an unclassified Friday");
         Check(Period(At(1, 1, year: 2027), At(12, 30)).CalendarNote == "", "reset at midnight excludes the next year from the coverage note");
         try { ChinaWorkCalendar.Parse(source.Replace("END:VCALENDAR", "")); throw new Exception("Truncated calendar accepted"); }

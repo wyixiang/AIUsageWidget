@@ -5,6 +5,8 @@ namespace CodexTaskbar;
 internal sealed record WeeklyPace(double ExpectedUsedPercent, double ExpectedRemainingPercent,
     double ActualUsedPercent, double RemainingWorkdays, double TotalWorkdays, string CalendarNote)
 {
+    private const int WorkStartHour = 10;
+    private const int WorkEndHour = 18;
     internal static ChinaWorkCalendar Calendar { get; set; } = ChinaWorkCalendar.WeekdaysOnly;
     internal double Difference => Math.Round(ActualUsedPercent - ExpectedUsedPercent, 1, MidpointRounding.AwayFromZero);
     internal bool IsAhead => Difference > 0;
@@ -13,7 +15,7 @@ internal sealed record WeeklyPace(double ExpectedUsedPercent, double ExpectedRem
     internal string ComparisonDetail => $"{Comparison} · 剩余 {RemainingWorkdays:0.##} 个工作日"
         + (TotalWorkdays == 0 ? "\n本周期全休" : "") + CalendarNote;
     internal string Description => $"工作日预期已用 {ExpectedUsedPercent:0.#}%（应剩 {ExpectedRemainingPercent:0.#}%）\n{ComparisonDetail}";
-    internal string Tooltip => $"{Description}\n实际已用 {ActualUsedPercent:0.#}%\n橙红色竖线表示预期剩余额度。放假暂停，补班照常计入。";
+    internal string Tooltip => $"{Description}\n实际已用 {ActualUsedPercent:0.#}%\n橙红色竖线表示预期剩余额度，按本地工作日 {WorkStartHour:00}:00–{WorkEndHour:00}:00 推进。";
 
     internal static WeeklyPace? Evaluate(UsageWindow window, DateTimeOffset now, TimeZoneInfo? zone = null, ChinaWorkCalendar? calendar = null)
     {
@@ -38,17 +40,17 @@ internal sealed record WeeklyPace(double ExpectedUsedPercent, double ExpectedRem
 
     private static double WorkingDays(DateTimeOffset from, DateTimeOffset to, TimeZoneInfo zone, ChinaWorkCalendar calendar)
     {
-        // Use local calendar days, including partial first/last days. A workday
-        // has equal budget weight, including weekend make-up shifts.
         var first = TimeZoneInfo.ConvertTime(from, zone).DateTime;
         var last = TimeZoneInfo.ConvertTime(to, zone).DateTime;
         var days = 0d;
         for (var day = first.Date; day < last; day = day.AddDays(1))
         {
             if (!calendar.IsWorkday(DateOnly.FromDateTime(day))) continue;
-            var begin = first > day ? first : day;
-            var end = last < day.AddDays(1) ? last : day.AddDays(1);
-            if (end > begin) days += (end - begin).TotalDays;
+            var opening = day.AddHours(WorkStartHour);
+            var closing = day.AddHours(WorkEndHour);
+            var begin = first > opening ? first : opening;
+            var end = last < closing ? last : closing;
+            if (end > begin) days += (end - begin).TotalHours / (WorkEndHour - WorkStartHour);
         }
         return days;
     }
