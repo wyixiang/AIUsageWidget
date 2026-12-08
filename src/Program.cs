@@ -76,6 +76,7 @@ internal sealed class Preferences
     public bool ShowCodex { get; set; } = true;
     public bool ShowCursor { get; set; } = true;
     public bool ShowCursorCredit { get; set; }
+    public bool ShowTrayIcon { get; set; }
     public int HorizontalWidthLimit { get; set; } = 520;
     public string? MonitorDevice { get; set; }
     public string? MonitorIdentity { get; set; }
@@ -104,6 +105,7 @@ internal sealed class TaskbarContext : IDisposable
     internal bool CursorDetails;
     internal bool CursorInstalled { get; private set; }
     internal bool ShowCursor => CursorInstalled && Settings.ShowCursor;
+    private bool HasVisiblePlatform => Settings.ShowCodex || ShowCursor;
     internal DateTimeOffset CountdownNow { get; private set; } = DateTimeOffset.Now;
     internal readonly Preferences Settings = Preferences.Load();
     private DockWindow? _dock;
@@ -126,7 +128,8 @@ internal sealed class TaskbarContext : IDisposable
     internal TaskbarContext(bool inspectUi = false)
     {
         InspectUi = inspectUi;
-        UpdateTrayIcon(); _tray.Text = "AI 用量 · 双击打开详情"; _tray.Visible = true;
+        UpdateTrayIcon(); _tray.Text = "AI 用量 · 双击打开详情";
+        UpdateTrayVisibility();
         _tray.DoubleClick += (_, _) => ShowDetails();
         _tray.MouseClick += (_, e) => { if (e.Button == MouseButtons.Right) _dock?.ShowModernMenu(); };
         _layerWatcher = new(System.Windows.Application.Current.Dispatcher, RestoreDockLayer);
@@ -171,7 +174,7 @@ internal sealed class TaskbarContext : IDisposable
         {
             _dock = new DockWindow(this);
             AppDiagnostics.Event("dock-created", "ensure-resident-card");
-            if (Settings.ShowCodex || ShowCursor) _dock.Show();
+            if (HasVisiblePlatform) _dock.Show();
         }
         if (_lastDark != IsDark) Repaint();
         _dock.DockToTaskbar();
@@ -273,7 +276,7 @@ internal sealed class TaskbarContext : IDisposable
     }
     internal void ShowDetails()
     {
-        if (!Settings.ShowCodex && !ShowCursor) { _dock?.ShowModernMenu(); return; }
+        if (!HasVisiblePlatform) { _dock?.ShowModernMenu(); return; }
         if (!Settings.ShowCodex) CursorDetails = true;
         else if (!ShowCursor) CursorDetails = false;
         if (_details is null || _details.IsDisposed) _details = new DetailsWindow(this);
@@ -308,6 +311,15 @@ internal sealed class TaskbarContext : IDisposable
         details.PositionAbove(bounds, Screen.FromRectangle(bounds).WorkingArea, scale);
     }
     internal void DismissDetails() { if (_details is { IsDisposed: false }) _details.Dismiss(); }
+    internal void SetTrayIconVisible(bool visible)
+    {
+        Settings.ShowTrayIcon = visible;
+        Settings.Save();
+        UpdateTrayVisibility();
+        WriteStatus();
+    }
+    private void UpdateTrayVisibility() => _tray.Visible = Settings.ShowTrayIcon || !HasVisiblePlatform;
+
     internal void SetPlatformVisible(bool cursor, bool visible)
     {
         if (cursor) Settings.ShowCursor = visible; else Settings.ShowCodex = visible;
@@ -333,7 +345,8 @@ internal sealed class TaskbarContext : IDisposable
     {
         if (!Settings.ShowCodex) CursorDetails = true;
         else if (!ShowCursor) CursorDetails = false;
-        if (!Settings.ShowCodex && !ShowCursor) DismissDetails();
+        if (!HasVisiblePlatform) DismissDetails();
+        UpdateTrayVisibility();
         _dock?.Invalidate(); _dock?.DockToTaskbar();
         if (updateDetails && _details is { IsDisposed: false }) _details.UpdateValues();
         PositionDetails(); WriteStatus();

@@ -206,6 +206,7 @@ internal sealed class ModernMenu : GlassWindow
         Parent("显示内容", "\uE713", items =>
         {
             Child(items, "Codex", "\uE945", () => context.SetPlatformVisible(false, !context.Settings.ShowCodex), context.Settings.ShowCodex);
+            Child(items, "托盘图标", "\uE7F4", () => context.SetTrayIconVisible(!context.Settings.ShowTrayIcon), context.Settings.ShowTrayIcon);
             if (!context.CursorInstalled) return;
             Child(items, "Cursor", "\uE8B0", () => context.SetPlatformVisible(true, !context.Settings.ShowCursor), context.Settings.ShowCursor);
             Child(items, "Cursor Credit", "\uE8C7", () => context.SetCreditVisible(!context.Settings.ShowCursorCredit), context.Settings.ShowCursorCredit);
