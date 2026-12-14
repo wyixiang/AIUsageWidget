@@ -74,7 +74,8 @@ internal static class CodexClient
                 using (document)
                 {
                     var root = document.RootElement;
-                    if (!root.TryGetProperty("id", out var responseId) || !responseId.TryGetInt32(out var number) || number != id) continue;
+                    if (root.ValueKind != JsonValueKind.Object || !root.TryGetProperty("id", out var responseId) ||
+                        responseId.ValueKind != JsonValueKind.Number || !responseId.TryGetInt32(out var number) || number != id) continue;
                     if (root.TryGetProperty("error", out _)) throw new InvalidOperationException("Codex 无法提供订阅额度，请在 Codex 中确认登录状态后重试。");
                     return root.GetProperty("result").Clone();
                 }
@@ -96,12 +97,13 @@ internal static class CodexClient
         foreach (var key in new[] { "primary", "secondary" })
         {
             if (!limits.TryGetProperty(key, out var window) || window.ValueKind != JsonValueKind.Object) continue;
-            if (!window.TryGetProperty("usedPercent", out var used) || !used.TryGetDouble(out var percent) || !double.IsFinite(percent)) continue;
-            long? duration = window.TryGetProperty("windowDurationMins", out var d) && d.TryGetInt64(out var minutes) ? minutes : null;
-            long? reset = window.TryGetProperty("resetsAt", out var r) && r.TryGetInt64(out var seconds) && seconds > 0 && seconds < 253402300800 ? seconds : null;
+            if (!window.TryGetProperty("usedPercent", out var used) || used.ValueKind != JsonValueKind.Number || !used.TryGetDouble(out var percent) || !double.IsFinite(percent)) continue;
+            long? duration = window.TryGetProperty("windowDurationMins", out var d) && d.ValueKind == JsonValueKind.Number && d.TryGetInt64(out var minutes) && minutes > 0 ? minutes : null;
+            long? reset = window.TryGetProperty("resetsAt", out var r) && r.ValueKind == JsonValueKind.Number && r.TryGetInt64(out var seconds) && seconds > 0 && seconds < 253402300800 ? seconds : null;
             string name = duration switch { 300 => "5 小时额度", 10080 => "每周额度", > 0 and < 60 => $"{duration} 分钟额度", > 0 when duration % 60 == 0 => $"{duration / 60} 小时额度", _ => key == "primary" ? "主要额度" : "次要额度" };
             windows.Add(new UsageWindow(name, Math.Clamp(100 - percent, 0, 100), reset, duration));
         }
+        if (windows.Count == 0) throw new InvalidOperationException("本次未返回有效的 Codex 额度。");
         var plan = limits.TryGetProperty("planType", out var p) && p.ValueKind == JsonValueKind.String ? p.GetString() : null;
         string? credits = null;
         if (limits.TryGetProperty("credits", out var c) && c.ValueKind == JsonValueKind.Object)

@@ -65,7 +65,7 @@ internal static class CursorClient
         if(items.Count==0) throw new InvalidOperationException("此账号暂未返回可显示额度");
         double? cents=null;
         if(prepaidResponse is { ValueKind:JsonValueKind.Object } prepaid && prepaid.TryGetProperty("eligible",out var eligible) && eligible.ValueKind==JsonValueKind.True)
-            cents=Number(prepaid,"availableCents") ?? 0;
+            cents=Number(prepaid,"availableCents");
         if(cents is null && balanceResponse is { } balance) cents=Number(balance,"usdRemainingCents");
         var credits=cents is { } money ? "$"+(money/100).ToString("0.00",System.Globalization.CultureInfo.InvariantCulture) : null;
         return new UsageSnapshot(items.ToArray(),planName,credits,DateTimeOffset.Now);

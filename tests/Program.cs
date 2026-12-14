@@ -18,6 +18,20 @@ Check(CursorClient.Parse(usage,plan,Json("""{"usdRemainingCents":"0"}""")).Credi
 Check(CursorClient.Parse(usage,plan,null,Json("""{"eligible":true,"availableCents":"1250"}""")).Credits=="$12.50", "prepaid balance fallback");
 Check(CursorClient.Parse(usage,plan,null,Json("""{"eligible":false,"availableCents":"0"}""")).Credits is null, "ineligible prepaid account is not shown as zero credit");
 Check(CursorClient.Parse(usage,plan,Json("""{"usdRemainingCents":"0"}"""),Json("""{"eligible":true,"availableCents":"3754"}""")).Credits=="$37.54", "Cursor prepaid balance takes priority over separate commerce wallet");
+var partial=CodexBoardWidget.CodexClient.Parse(Json("""{"rateLimits":{"primary":{"usedPercent":null},"secondary":{"usedPercent":24,"windowDurationMins":null,"resetsAt":null}}}"""));
+Check(partial.Windows is [{Remaining:76, Duration:null, ResetsAt:null}], "null metadata and a bad sibling preserve the usable quota");
+var buckets=CodexBoardWidget.CodexClient.Parse(Json("""{"rateLimitsByLimitId":{"codex":{"primary":{"usedPercent":0,"windowDurationMins":300},"secondary":{"usedPercent":99,"windowDurationMins":10080}}}}"""));
+Check(buckets.Windows is [{Remaining:100, Duration:300},{Remaining:1,Duration:10080}], "zero usage and both Codex windows survive parsing");
+try
+{
+    CodexBoardWidget.CodexClient.Parse(Json("""{"rateLimits":{"primary":{"usedPercent":"unknown"}}}"""));
+    throw new Exception("empty readings would replace the last good snapshot");
+}
+catch(InvalidOperationException e) { Check(e.Message.Contains("额度"), "no valid quota reports a refresh failure"); }
+var incompletePrepaid=Json("""{"eligible":true}""");
+Check(CursorClient.Parse(usage,plan,balance,incompletePrepaid).Credits=="$37.54", "missing prepaid amount does not mask a known balance");
+Check(CursorClient.Parse(usage,plan,null,incompletePrepaid).Credits is null, "unknown credit does not display as zero");
+Check(CursorClient.Parse(usage,plan,balance,Json("""{"eligible":true,"availableCents":0}""")).Credits=="$0.00", "explicit prepaid zero remains authoritative");
 var now=DateTimeOffset.UtcNow;
 var monitorChoice=new MonitorSelection();
 var before=new[]{new MonitorCandidate("DISPLAY1","physical-right",false),new MonitorCandidate("DISPLAY2","physical-left",true)};
