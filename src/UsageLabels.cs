@@ -4,6 +4,16 @@ namespace CodexTaskbar;
 internal static class UsageLabels
 {
     internal static string Plan(string? value) => string.IsNullOrWhiteSpace(value) ? "套餐暂未返回" : CultureInfo.InvariantCulture.TextInfo.ToTitleCase(value.Replace('_',' '));
+    internal static string MeterLabel(long? minutes) => minutes switch
+    {
+        10080 => "Wk",
+        > 0 and < 60 => $"{minutes}m",
+        > 0 when minutes % 60 == 0 && minutes / 60 < 100 => $"{minutes / 60}h",
+        > 0 when minutes % 1440 == 0 && minutes / 1440 < 100 => $"{minutes / 1440}d",
+        _ => "Plan"
+    };
+    internal static string PlanLabel(UsageSnapshot? snapshot, string? error) =>
+        snapshot is null ? "—" : error is not null ? "旧数据" : snapshot.Plan is { } plan ? Plan(plan) : "—";
     internal static string Countdown(long? seconds, long? duration, DateTimeOffset? now = null)
     {
         if(seconds is null or <=0 or >=253402300800) return "—";
@@ -37,10 +47,11 @@ internal static class UsageLabels
     }
     private static long RemainingMinutes(TimeSpan remaining) => Math.Max(1, (long)Math.Ceiling(remaining.TotalMinutes));
     private static long RemainingSeconds(TimeSpan remaining) => Math.Max(1, (long)Math.Ceiling(remaining.TotalSeconds));
-    internal static string Summary(string provider, UsageSnapshot? snapshot, DateTimeOffset? now = null, bool includeCredit = true)
+    internal static string Summary(string provider, UsageSnapshot? snapshot, DateTimeOffset? now = null, bool includeCredit = true, string? error = null)
     {
-        if(snapshot is null) return provider+" · 正在读取";
+        if(snapshot is null) return provider+" · "+(error ?? "正在读取");
         var lines=new List<string> { provider+" · "+Plan(snapshot.Plan) };
+        if(error is not null) lines.Add($"刷新失败，以下为 {snapshot.FetchedAt:MM-dd HH:mm:ss} 的上次数据。{error}");
         foreach(var window in snapshot.Windows)
         {
             lines.Add($"{window.Name}：剩余 {window.Remaining:0.#}%\n{Reset(window.ResetsAt, window.Duration, now)}");

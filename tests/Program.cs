@@ -66,6 +66,11 @@ Check(UsageLabels.BarCountdown(null,10080,fixedNow)=="—", "unknown reset stays
 Check(UsageLabels.BarCountdown(fixedNow.ToUnixTimeSeconds(),300,fixedNow)=="Due", "elapsed taskbar reset uses English due status");
 Check(UsageLabels.BarCountdown(fixedNow.AddHours(4).AddMinutes(51).ToUnixTimeSeconds(),300,fixedNow)=="4h51m", "hour-minute taskbar reset has natural compact spacing");
 Check(UsageLabels.BarCountdown(fixedNow.AddDays(6).AddHours(23).ToUnixTimeSeconds(),10080,fixedNow)=="6d23h", "day-hour taskbar reset has natural compact spacing");
+var summarySnapshot=new CodexBoardWidget.UsageSnapshot(new[]{new CodexBoardWidget.UsageWindow("5 小时额度",50,fixedNow.AddSeconds(45).ToUnixTimeSeconds(),300)},"plus",null,fixedNow);
+Check(UsageLabels.MeterLabel(300)=="5h" && UsageLabels.MeterLabel(10080)=="Wk" && UsageLabels.MeterLabel(1440)=="24h", "taskbar labels follow the returned duration");
+Check(UsageLabels.MeterLabel(null)=="Plan" && UsageLabels.MeterLabel(30)=="30m" && UsageLabels.MeterLabel(90)!="Wk", "unknown and short limits are not weekly");
+Check(UsageLabels.PlanLabel(summarySnapshot,null)=="Plus" && UsageLabels.PlanLabel(summarySnapshot,"超时")=="旧数据", "failed refresh marks a retained snapshot");
+Check(UsageLabels.Summary("Codex",summarySnapshot,fixedNow,error:"超时").Contains($"{fixedNow:MM-dd HH:mm:ss}") && UsageLabels.Summary("Cursor",null,error:"超时").Contains("超时"), "hover distinguishes old data and first-read errors");
 var partialMinuteReset=fixedNow.AddMinutes(17).AddSeconds(20).ToUnixTimeSeconds();
 foreach (var period in new long[] {300,10080})
 {
@@ -78,7 +83,6 @@ foreach (var period in new long[] {300,10080})
 var subSecondReset=fixedNow.AddSeconds(1).ToUnixTimeSeconds();
 Check(UsageLabels.BarCountdown(subSecondReset,300,fixedNow.AddMilliseconds(900))=="1s" && UsageLabels.Reset(subSecondReset,300,fixedNow.AddMilliseconds(900)).EndsWith("1秒后"), "positive fractional second does not prematurely show zero");
 Check(UsageLabels.BarCountdown(subSecondReset,300,fixedNow.AddSeconds(1))=="Due" && UsageLabels.Reset(subSecondReset,300,fixedNow.AddSeconds(1)).EndsWith("等待刷新"), "second countdown transitions to waiting at expiration");
-var summarySnapshot=new CodexBoardWidget.UsageSnapshot(new[]{new CodexBoardWidget.UsageWindow("5 小时额度",50,fixedNow.AddSeconds(45).ToUnixTimeSeconds(),300)},"plus",null,fixedNow);
 Check(UsageLabels.Summary("Codex",summarySnapshot,fixedNow).Contains("45秒后"), "hover summary uses the same seconds format as details");
 Check(UsageLabels.BarCountdown(partialMinuteReset,300,fixedNow)=="18m" && UsageLabels.Reset(partialMinuteReset,300,fixedNow).EndsWith("18分钟后"), "taskbar and details both round partial minutes up");
 partialMinuteReset=fixedNow.AddMinutes(59).AddSeconds(59).ToUnixTimeSeconds();

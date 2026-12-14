@@ -104,7 +104,7 @@ internal sealed class DockWindow : GlassWindow
             brand.Children.Add(symbol);
             var identity = new C.StackPanel { VerticalAlignment = W.VerticalAlignment.Center };
             identity.Children.Add(new C.TextBlock { Text = label, FontFamily = new M.FontFamily("Segoe UI"), FontSize = 12, FontWeight = W.FontWeights.SemiBold, Foreground = p.Text });
-            identity.Children.Add(new C.TextBlock { Text = snapshot?.Plan is { } plan ? UsageLabels.Plan(plan) : "—", FontFamily = new M.FontFamily("Segoe UI"), FontSize = 10.5, Foreground = p.Muted, TextTrimming = W.TextTrimming.CharacterEllipsis });
+            identity.Children.Add(new C.TextBlock { Text = UsageLabels.PlanLabel(snapshot, error), FontFamily = new M.FontFamily("Segoe UI"), FontSize = 10.5, Foreground = p.Muted, TextTrimming = W.TextTrimming.CharacterEllipsis });
             C.Grid.SetColumn(identity, 1); brand.Children.Add(identity); section.Children.Add(brand);
             var windows = snapshot?.Windows.Take(cursor ? 1 : 2).ToArray();
             if(windows is { Length: >0 })
@@ -114,7 +114,7 @@ internal sealed class DockWindow : GlassWindow
                     if (index > 0) section.ColumnDefinitions.Add(new C.ColumnDefinition { Width = new W.GridLength(TaskbarLayout.MeterGap) });
                     section.ColumnDefinitions.Add(new C.ColumnDefinition { Width = new W.GridLength(TaskbarLayout.MeterWidth) });
                     var quota = windows[index];
-                    var name = MeterLabel(cursor, quota);
+                    var name = UsageLabels.MeterLabel(quota.Duration);
                     var meter = new QuotaMeter(name, quota, p, _context.CountdownNow);
                     _meters.Add(meter);
                     C.Grid.SetColumn(meter, section.ColumnDefinitions.Count - 1); section.Children.Add(meter);
@@ -126,7 +126,7 @@ internal sealed class DockWindow : GlassWindow
                 var message = new C.TextBlock { Text = error is not null ? "Unavailable" : snapshot is null ? "Loading…" : "—", FontSize = 11, Foreground = p.Muted, VerticalAlignment = W.VerticalAlignment.Center };
                 C.Grid.SetColumn(message, 1); section.Children.Add(message);
             }
-            section.ToolTip = UsageLabels.Summary(label, snapshot, _context.CountdownNow, settings.ShowCursorCredit);
+            section.ToolTip = PlatformSummary(cursor);
             Section(section, cursor ? _layout.CursorWidth : _layout.CodexWidth, cursor);
         }
         if (_layout.Codex) Platform("Codex", _context.Snapshot, _context.Error, false);
@@ -141,8 +141,6 @@ internal sealed class DockWindow : GlassWindow
         ToolTip = Summary();
         Surface.Child = grid;
     }
-    private static string MeterLabel(bool cursor, CodexBoardWidget.UsageWindow quota)
-        => cursor ? quota.Duration == 10080 ? "Wk" : "Plan" : quota.Duration == 300 ? "5h" : "Wk";
     private C.Grid StackedContent(Palette p)
     {
         var grid = new C.Grid { Margin = new W.Thickness(TaskbarLayout.ContentInset - Surface.BorderThickness.Left, 0, TaskbarLayout.ContentInset - Surface.BorderThickness.Right, 0), Cursor = I.Cursors.Hand };
@@ -166,14 +164,14 @@ internal sealed class DockWindow : GlassWindow
             brand.Children.Add(ProductIcons.Create(cursor, p.Muted));
             var name = new C.TextBlock { Text = cursor ? "Cursor" : "Codex", FontFamily = new M.FontFamily("Segoe UI"), FontSize = 12, FontWeight = W.FontWeights.SemiBold, Foreground = p.Text };
             C.Grid.SetColumn(name, 1); brand.Children.Add(name);
-            var plan = new C.TextBlock { Text = snapshot?.Plan is { } value ? UsageLabels.Plan(value) : "—", FontFamily = new M.FontFamily("Segoe UI"), FontSize = 10.5, Foreground = p.Muted, TextTrimming = W.TextTrimming.CharacterEllipsis, VerticalAlignment = W.VerticalAlignment.Center };
+            var plan = new C.TextBlock { Text = UsageLabels.PlanLabel(snapshot, error), FontFamily = new M.FontFamily("Segoe UI"), FontSize = 10.5, Foreground = p.Muted, TextTrimming = W.TextTrimming.CharacterEllipsis, VerticalAlignment = W.VerticalAlignment.Center };
             C.Grid.SetColumn(plan, 2); brand.Children.Add(plan); section.Children.Add(brand);
             var windows = snapshot?.Windows.Take(cursor ? 1 : 2).ToArray();
             if (windows is { Length: > 0 })
             {
                 for (var index = 0; index < windows.Length; index++)
                 {
-                    var meter = new QuotaMeter(MeterLabel(cursor, windows[index]), windows[index], p, _context.CountdownNow, compact: true);
+                    var meter = new QuotaMeter(UsageLabels.MeterLabel(windows[index].Duration), windows[index], p, _context.CountdownNow, compact: true);
                     _meters.Add(meter); C.Grid.SetColumn(meter, index == 0 ? 1 : 3); section.Children.Add(meter);
                 }
             }
@@ -203,18 +201,21 @@ internal sealed class DockWindow : GlassWindow
         }
         return !_context.Settings.ShowCodex;
     }
+    private string PlatformSummary(bool cursor) => cursor
+        ? UsageLabels.Summary("Cursor", _context.CursorSnapshot, _context.CountdownNow, _context.Settings.ShowCursorCredit, _context.CursorError)
+        : UsageLabels.Summary("Codex", _context.Snapshot, _context.CountdownNow, error: _context.Error);
     private string Summary()
     {
         var summaries = new List<string>();
-        if (_context.Settings.ShowCodex) summaries.Add(UsageLabels.Summary("Codex", _context.Snapshot, _context.CountdownNow));
-        if (_context.ShowCursor) summaries.Add(UsageLabels.Summary("Cursor", _context.CursorSnapshot, _context.CountdownNow, _context.Settings.ShowCursorCredit));
+        if (_context.Settings.ShowCodex) summaries.Add(PlatformSummary(false));
+        if (_context.ShowCursor) summaries.Add(PlatformSummary(true));
         return string.Join("\n\n", summaries);
     }
     internal void UpdateCountdowns()
     {
         foreach(var meter in _meters) meter.UpdateCountdown(_context.CountdownNow);
         foreach (var (element, cursor) in _platformRegions)
-            element.ToolTip = UsageLabels.Summary(cursor ? "Cursor" : "Codex", cursor ? _context.CursorSnapshot : _context.Snapshot, _context.CountdownNow, _context.Settings.ShowCursorCredit);
+            element.ToolTip = PlatformSummary(cursor);
         var summary = Summary();
         if (!Equals(ToolTip, summary)) ToolTip = summary;
     }
