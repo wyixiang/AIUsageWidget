@@ -5,7 +5,11 @@ using System.Text.Json;
 namespace CodexBoardWidget;
 
 internal sealed record UsageWindow(string Name, double Remaining, long? ResetsAt, long? Duration);
-internal sealed record UsageSnapshot(UsageWindow[] Windows, string? Plan, string? Credits, DateTimeOffset FetchedAt);
+internal sealed record UsageSnapshot(UsageWindow[] Windows, string? Plan, string? Credits, DateTimeOffset FetchedAt)
+{
+    internal int? ResetCardCount { get; init; }
+    internal DateTimeOffset? NextResetCardExpiry { get; init; }
+}
 
 internal static class CodexClient
 {
@@ -111,6 +115,31 @@ internal static class CodexClient
             if (c.TryGetProperty("unlimited", out var unlimited) && unlimited.ValueKind == JsonValueKind.True) credits = "无限额";
             else if (c.TryGetProperty("balance", out var balance) && balance.ValueKind is JsonValueKind.String or JsonValueKind.Number) credits = balance.ToString();
         }
-        return new UsageSnapshot(windows.ToArray(), plan, credits, DateTimeOffset.Now);
+        int? resetCardCount = null;
+        DateTimeOffset? nextExpiry = null;
+        if (result.TryGetProperty("rateLimitResetCredits", out var resets) && resets.ValueKind == JsonValueKind.Object)
+        {
+            if (resets.TryGetProperty("availableCount", out var count) && count.ValueKind == JsonValueKind.Number &&
+                count.TryGetInt32(out var available) && available >= 0)
+                resetCardCount = available;
+            if (resetCardCount > 0 && resets.TryGetProperty("credits", out var details) && details.ValueKind == JsonValueKind.Array)
+            {
+                foreach (var card in details.EnumerateArray())
+                {
+                    if (card.ValueKind != JsonValueKind.Object ||
+                        !card.TryGetProperty("status", out var status) || status.ValueKind != JsonValueKind.String ||
+                        !status.ValueEquals("available") ||
+                        !card.TryGetProperty("expiresAt", out var expiration) || expiration.ValueKind != JsonValueKind.Number ||
+                        !expiration.TryGetInt64(out var timestamp) || timestamp is <= 0 or >= 253402300800) continue;
+                    var expiry = DateTimeOffset.FromUnixTimeSeconds(timestamp);
+                    if (nextExpiry is null || expiry < nextExpiry) nextExpiry = expiry;
+                }
+            }
+        }
+        return new UsageSnapshot(windows.ToArray(), plan, credits, DateTimeOffset.Now)
+        {
+            ResetCardCount = resetCardCount,
+            NextResetCardExpiry = nextExpiry
+        };
     }
 }

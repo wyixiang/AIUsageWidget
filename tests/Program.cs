@@ -22,6 +22,23 @@ var partial=CodexBoardWidget.CodexClient.Parse(Json("""{"rateLimits":{"primary":
 Check(partial.Windows is [{Remaining:76, Duration:null, ResetsAt:null}], "null metadata and a bad sibling preserve the usable quota");
 var buckets=CodexBoardWidget.CodexClient.Parse(Json("""{"rateLimitsByLimitId":{"codex":{"primary":{"usedPercent":0,"windowDurationMins":300},"secondary":{"usedPercent":99,"windowDurationMins":10080}}}}"""));
 Check(buckets.Windows is [{Remaining:100, Duration:300},{Remaining:1,Duration:10080}], "zero usage and both Codex windows survive parsing");
+Check(buckets.ResetCardCount is null && result.ResetCardCount is null, "missing Codex reset card data stays unknown");
+var resetCards = CodexBoardWidget.CodexClient.Parse(Json("""{"rateLimits":{"primary":{"usedPercent":23}},"rateLimitResetCredits":{"availableCount":2,"credits":[]}}"""));
+Check(resetCards.ResetCardCount == 2, "Codex reset cards use the reported count even when detail rows are absent");
+var noResetCards = CodexBoardWidget.CodexClient.Parse(Json("""{"rateLimits":{"primary":{"usedPercent":23}},"rateLimitResetCredits":{"availableCount":0}}"""));
+Check(noResetCards.ResetCardCount == 0, "an explicit zero reset card balance is preserved");
+var datedResetCards = CodexBoardWidget.CodexClient.Parse(Json("""
+    {"rateLimits":{"primary":{"usedPercent":23}},"rateLimitResetCredits":{"availableCount":3,"credits":[
+      {"status":"available","expiresAt":1893542500},
+      {"status":"available","expiresAt":1893542400},
+      {"status":"available","expiresAt":null},
+      {"status":"expired","expiresAt":1893542300},
+      {"status":5,"expiresAt":1893542200}
+    ]}}
+    """));
+Check(datedResetCards.NextResetCardExpiry?.ToUnixTimeSeconds() == 1893542400 &&
+      resetCards.NextResetCardExpiry is null && noResetCards.NextResetCardExpiry is null,
+    "reset-card expiry is the earliest reported date among available cards");
 try
 {
     CodexBoardWidget.CodexClient.Parse(Json("""{"rateLimits":{"primary":{"usedPercent":"unknown"}}}"""));

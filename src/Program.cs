@@ -258,6 +258,8 @@ internal sealed class TaskbarContext : IDisposable
                 LastUpdated = Snapshot?.FetchedAt,
                 Remaining = Snapshot?.Windows.Select(w => new { w.Name, w.Remaining }),
                 Plan = Snapshot?.Plan,
+                CodexResetCardCount = Snapshot?.ResetCardCount,
+                CodexNextResetCardExpiry = Snapshot?.NextResetCardExpiry,
                 CursorPlan = CursorSnapshot?.Plan,
                 CursorCredits = CursorSnapshot?.Credits,
                 CursorAvailable = CursorSnapshot is not null,

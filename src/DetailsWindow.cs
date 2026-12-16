@@ -162,6 +162,30 @@ internal sealed class DetailsWindow : GlassWindow
             creditPanel.Collapsed += (_, _) => _context.SetCreditVisible(false, updateDetails: false);
             _body.Children.Add(new C.Border { Background = Colors.Card, BorderBrush = Colors.Stroke, BorderThickness = new W.Thickness(1), CornerRadius = new W.CornerRadius(8), Margin = new W.Thickness(0, 4, 0, 4), Child = creditPanel });
         }
+        if (!_context.CursorDetails)
+        {
+            var resetCards = new C.StackPanel { Margin = new W.Thickness(15, 10, 15, 10) };
+            resetCards.Children.Add(new C.TextBlock
+            {
+                Text = snapshot.ResetCardCount is int count ? $"重置卡 · 剩余 {count} 张" : "重置卡 · 暂无数据",
+                Foreground = Colors.Text,
+                FontSize = 13
+            });
+            if (snapshot.ResetCardCount > 0)
+            {
+                var expiryLabel = snapshot.ResetCardCount == 1 ? "到期时间" : "最近到期";
+                resetCards.Children.Add(new C.TextBlock
+                {
+                    Text = snapshot.NextResetCardExpiry is { } expiry
+                        ? $"{expiryLabel} · {expiry.ToLocalTime():yyyy-MM-dd HH:mm:ss}"
+                        : "到期时间暂未返回",
+                    Foreground = Colors.Muted,
+                    FontSize = 12,
+                    Margin = new W.Thickness(0, 4, 0, 0)
+                });
+            }
+            _body.Children.Add(new C.Border { Background = Colors.Card, BorderBrush = Colors.Stroke, BorderThickness = new W.Thickness(1), CornerRadius = new W.CornerRadius(8), Margin = new W.Thickness(0, 4, 0, 4), Child = resetCards });
+        }
         var status = $"更新于 {snapshot.FetchedAt:HH:mm:ss} · 每 1 分钟刷新";
 
         if (error is not null) status += "\n本次刷新失败，以上为上次数据。";
